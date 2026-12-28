@@ -11,7 +11,7 @@ import pandas as pd
 from scipy import stats as sps
 from statsmodels.stats.stattools import jarque_bera
 
-from regions.clusters import FEATURES, N_CLUSTERS
+from regions.clusters import N_CLUSTERS
 from regions.dataset import BASE_YEAR, FIRST_YEAR, LAST_YEAR
 from regions.indicators import LABELS, TARGETS, UNITS
 from regions.models import SPECS, effect_of_10pct
@@ -729,7 +729,10 @@ $$
 
 def _equation(row) -> str:
     a, b, c = row["a"], row["b"], row["c"]
-    sign = lambda v: "+" if v >= 0 else "−"
+
+    def sign(v):
+        return "+" if v >= 0 else "−"
+
     g = _coef
     if row["form"] == "linear":
         return f"ŷ = {_num(a)} {sign(b)} {g(b)}·x"
@@ -1264,6 +1267,32 @@ $$
 а не на нормальность остатков. Рисунок остатков модели бедности — ещё один довод в пользу
 логарифмической спецификации из раздела 8.6.
 """)
+    parts.append("""
+### 8.9. Насколько результат зависит от одного региона
+
+Из выборки модели `fe_controls` по очереди исключаем все годы одного региона и заново
+оцениваем коэффициент при логарифме реального дохода. Переменные, контрольные факторы
+и фиксированные эффекты года и региона остаются теми же. Для удобства коэффициент
+умножен на ln(1,1). Числа показывают изменение показателя, связанное с ростом доходов на 10 %.
+
+**Таблица 23. Чувствительность оценок к исключению региона**
+
+| Показатель | Все регионы | Минимум | Максимум | Наибольший сдвиг при исключении |
+|---|---:|---:|---:|---|""")
+    labels = {"poverty": "Бедность, п. п.", "life_exp": "Продолжительность жизни, лет",
+              "housing": "Жильё, м² на человека"}
+    for key, group in r["influence"].groupby("target", sort=False):
+        strongest = group.loc[group.change.abs().idxmax(), "excluded"]
+        values = [group.full.iloc[0], group.estimate.min(), group.estimate.max()]
+        cells = " | ".join(_num(value * np.log1p(0.1), 3) for value in values)
+        parts.append(f"| {labels[key]} | {cells} | {strongest} |")
+    poverty = r["influence"].query("target == 'poverty'")
+    parts.append(f"""
+Для бедности отрицательная оценка получена в {int((poverty.estimate < 0).sum())} из {len(poverty)} повторных расчётов.
+Минимум и максимум описывают чувствительность к составу выборки. Они не задают доверительный
+интервал и не проверяют причинность. [Все повторные оценки](tables/region_influence.csv)
+приведены в исходном масштабе коэффициентов.
+""")
     return "\n".join(parts)
 
 
@@ -1521,7 +1550,7 @@ def build_report(r: dict) -> Path:
         "yearly_coefficients": r["yearly"], "panel_tests": r["panel_tests"], "poverty_elasticity": r["elasticity"],
         "robustness": r["robustness"], "sigma_convergence": r["sigma"], "beta_convergence": r["beta"],
         "residual_tests": r["residuals"], "pca_loadings": r["loadings"], "cluster_kruskal": r["kruskal"],
-        "cluster_inertia": r["inertia"],
+        "cluster_inertia": r["inertia"], "region_influence": r["influence"],
     }
     for name, frame in saved.items():
         frame.round(5).to_csv(TABLES_DIR / f"{name}.csv", index=False)

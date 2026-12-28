@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
 
-from regions.indicators import LABELS, TARGETS, UNITS
+from regions.indicators import TARGETS, UNITS
 from regions.models import SPECS, effect_of_10pct
 
 FIGURES_DIR = Path(__file__).resolve().parent.parent / "results" / "figures"

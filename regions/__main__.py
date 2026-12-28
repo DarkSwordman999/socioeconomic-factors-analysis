@@ -7,7 +7,7 @@ from regions import analysis
 from regions.clusters import cluster_regions
 from regions.dataset import FIRST_YEAR, LAST_YEAR, PANEL_PATH, build_panel, save_panel
 from regions.indicators import TARGETS
-from regions.models import effect_of_10pct, fit_spec, run_models, vif_table
+from regions.models import effect_of_10pct, fit_spec, region_influence, run_models, vif_table
 from regions.plots import plot_all
 from regions.report import DESCRIBED, build_report
 
@@ -57,7 +57,7 @@ def main() -> None:
     inertia, loadings, explained, kruskal = analysis.cluster_diagnostics(panel, LAST_YEAR, assignments)
     leaders = assignments.loc[assignments["cluster"] == 1, "region"].tolist()
     results |= {
-        "coefs": coefs, "summary": summary, "fits": fits,
+        "influence": region_influence(panel), "coefs": coefs, "summary": summary, "fits": fits,
         "panel_tests": analysis.panel_tests(panel), "elasticity": analysis.poverty_elasticity(panel),
         "mundlak": analysis.mundlak_test(panel), "structural_break": analysis.structural_break(panel),
         "robustness": analysis.robustness(panel, leaders),

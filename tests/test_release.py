@@ -48,3 +48,18 @@ def test_missing_country(monkeypatch, tmp_path):
     app = AppTest.from_file(str(dataset.PANEL_PATH.parents[2] / "app.py"), default_timeout=60).run()
     assert not app.exception and "python -m regions" in app.error[0].value
     assert not dataset.RUSSIA_PATH.exists()
+
+def test_dashboard_filters():
+    app = AppTest.from_file(str(dataset.PANEL_PATH.parents[2] / "app.py"), default_timeout=90).run()
+    app.slider(key="period").set_range(2010, 2010)
+    district = dataset.load_panel().district.iloc[0]
+    app.multiselect(key="districts").select(district)
+    app.radio(key="rank_view").set_value("10 наименьших значений").run()
+    assert not app.exception and not app.error
+    assert any("2010" in item.value for item in app.subheader)
+    assert len(app.get("download_button")) == 3
+    assert any("Показано регионов — 10." in item.value for item in app.caption)
+    count = dataset.load_panel().query("year == 2023 and district == @district").shape[0]
+    assert any(f"В выборке {count} регионов" in item.value for item in app.caption)
+    app.multiselect[0].set_value([]).run()
+    assert not app.exception and len(app.get("download_button")) == 2

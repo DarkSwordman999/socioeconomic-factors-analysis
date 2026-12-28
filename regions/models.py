@@ -102,3 +102,30 @@ def vif_table(panel: pd.DataFrame) -> pd.DataFrame:
         "factor": data.columns,
         "vif": [variance_inflation_factor(matrix, i + 1) for i in range(data.shape[1])],
     })
+
+
+def region_influence(panel: pd.DataFrame, targets=TARGETS) -> pd.DataFrame:
+    """Повторно оценивает наклон при ln_income без каждого региона по очереди."""
+    rows = []
+    for target in targets:
+        data = _sample(panel, target, SPECS["fe_controls"]).reset_index(drop=True)
+        terms = ["ln_income", "ln_gdp", "ln_invest", *CONTROLS]
+        years = pd.get_dummies(data.year, drop_first=True, dtype=float)
+        design = pd.concat([data[[target, *terms]], years], axis=1)
+        # При исключении целого региона средние остальных групп не меняются.
+        within = (design - design.groupby(data.region).transform("mean")).to_numpy()
+
+        def slope(sample, outcome=target):
+            x = sample[:, 1:]
+            coef, _, rank, _ = np.linalg.lstsq(x, sample[:, 0], rcond=None)
+            if rank != x.shape[1]:
+                raise ValueError(f"Вырожденная матрица факторов для {outcome}")
+            return coef[0]
+
+        full = slope(within)
+        for region in sorted(data.region.unique()):
+            sample = within[data.region.to_numpy() != region]
+            estimate = slope(sample)
+            rows.append({"target": target, "excluded": region, "n": len(sample),
+                         "full": full, "estimate": estimate, "change": estimate - full})
+    return pd.DataFrame(rows)

@@ -102,7 +102,7 @@ def test_pair_models(panel):
 def test_convergence(panel):
     from regions import analysis
 
-    table, points = analysis.beta_convergence(panel, FIRST_YEAR, LAST_YEAR)
+    table, _ = analysis.beta_convergence(panel, FIRST_YEAR, LAST_YEAR)
     income = table.set_index("indicator").loc["income_real"]
     assert income["b"] < 0 and income["p"] < 0.01 and income["half_life"] > 0
     sigma = analysis.sigma_convergence(panel).set_index("year")
@@ -136,3 +136,17 @@ def test_rank_correlations_and_concordance(panel):
 
     partial = analysis.partial_corr(panel, LAST_YEAR).set_index(["target", "factor"])
     assert abs(partial.loc[("poverty", "gdp_real"), "partial"]) < abs(partial.loc[("poverty", "gdp_real"), "pairwise"])
+
+def test_region_influence_against_direct_fit(panel):
+    from regions.models import fit_spec, region_influence
+
+    estimates = region_influence(panel)
+    assert len(estimates) == 246
+    assert not estimates.duplicated(["target", "excluded"]).any()
+    assert (estimates.query("target == 'poverty'").estimate < 0).all()
+    for target, rows in estimates.groupby("target"):
+        case = rows.loc[rows.change.abs().idxmax()]
+        direct, sample, _ = fit_spec(panel[panel.region != case.excluded], target, "fe_controls")
+        assert case.n == len(sample)
+        assert case.estimate == pytest.approx(direct.params["ln_income"], abs=1e-8)
+        assert case.change == pytest.approx(case.estimate - case.full)

@@ -207,7 +207,7 @@ def cross_section(panel: pd.DataFrame, year: int) -> tuple[pd.DataFrame, pd.Data
                 "vif": variance_inflation_factor(model.model.exog, i),
             })
         _, bp_p, _, _ = het_breuschpagan(model.resid, model.model.exog)
-        jb, jb_p, _, _ = jarque_bera(model.resid)
+        _, jb_p, _, _ = jarque_bera(model.resid)
         reset = linear_reset(model, power=2, use_f=True)
         quality.append({
             "target": target, "n": int(model.nobs), "intercept": model.params["Intercept"],

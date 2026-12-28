@@ -11,7 +11,7 @@ RESULTS = Path(__file__).resolve().parents[1] / "results"
 
 def test_research_snapshot():
     tables = RESULTS / "tables"
-    assert len(list(tables.glob("*.csv"))) == 28
+    assert len(list(tables.glob("*.csv"))) == 29
     models = pd.read_csv(tables / "model_summary.csv").set_index(["target", "spec"])
     assert models.index.is_unique and len(models) == 12
     assert models.loc[("poverty", "fe_controls"), "n"] == 1924

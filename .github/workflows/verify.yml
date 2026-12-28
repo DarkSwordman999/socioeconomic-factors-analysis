@@ -18,14 +18,15 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.lock
-      - run: python -m pip install -r requirements.lock
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check .
       - run: python -m pip check
       - run: python -m pytest -q
       - name: Rebuild from source and compare published data
         run: |
           rm -rf results data/processed
           python -m regions
-          git diff --exit-code -- data/processed
+          git diff --exit-code -- data/processed results/tables/region_influence.csv
           test -s results/REPORT.md
           test "$(find results/figures -name '*.png' -size +0c | wc -l)" -eq 15
           python -m pytest -q tests/test_release.py tests/test_research.py
