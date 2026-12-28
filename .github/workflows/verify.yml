@@ -28,11 +28,25 @@ jobs:
           git diff --exit-code -- data/processed
           test -s results/REPORT.md
           test "$(find results/figures -name '*.png' -size +0c | wc -l)" -eq 15
-          python -m pytest -q tests/test_release.py
+          python -m pytest -q tests/test_release.py tests/test_research.py
       - name: Check dashboard container
+        shell: bash
         run: |
-          docker build -t regions .
-          docker run -d --name regions -p 127.0.0.1:8501:8501 regions
-          trap 'docker logs regions' ERR
-          curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 4 -fsS http://127.0.0.1:8501/_stcore/health
-          docker exec regions python -c "from streamlit.testing.v1 import AppTest; app=AppTest.from_file('app.py', default_timeout=90).run(); assert not app.exception and not app.error and len(app.tabs)==4, (app.exception, app.error)"
+          trap 'docker compose logs dashboard' ERR
+          docker compose up -d --build --wait --wait-timeout 120
+          docker compose exec -T dashboard python -c "from streamlit.testing.v1 import AppTest; app=AppTest.from_file('app.py', default_timeout=90).run(); assert not app.exception and not app.error and len(app.tabs)==4, (app.exception, app.error)"
+          python ops/probe.py
+          python ops/probe.py --clients 8 --rounds 5 --metrics /tmp/dashboard.prom | tee -a "$GITHUB_STEP_SUMMARY"
+          grep -qx 'regions_probe_success 1' /tmp/dashboard.prom
+      - name: Confirm failure detection and recovery
+        shell: bash
+        run: |
+          trap 'docker compose logs dashboard' ERR
+          docker compose stop dashboard
+          if python ops/probe.py --metrics /tmp/dashboard.prom; then exit 1; fi
+          grep -qx 'regions_probe_success 0' /tmp/dashboard.prom
+          docker compose up -d --wait --wait-timeout 120
+          python ops/probe.py --metrics /tmp/dashboard.prom
+          grep -qx 'regions_probe_success 1' /tmp/dashboard.prom
+      - if: always()
+        run: docker compose down
