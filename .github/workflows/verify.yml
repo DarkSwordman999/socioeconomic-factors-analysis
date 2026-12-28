@@ -12,8 +12,8 @@ jobs:
       MPLBACKEND: Agg
       PYTHONUTF8: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -33,4 +33,6 @@ jobs:
         run: |
           docker build -t regions .
           docker run -d --name regions -p 127.0.0.1:8501:8501 regions
-          curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8501/_stcore/health || (docker logs regions && exit 1)
+          trap 'docker logs regions' ERR
+          curl --retry 20 --retry-delay 2 --retry-all-errors --max-time 4 -fsS http://127.0.0.1:8501/_stcore/health
+          docker exec regions python -c "from streamlit.testing.v1 import AppTest; app=AppTest.from_file('app.py', default_timeout=90).run(); assert not app.exception and not app.error and len(app.tabs)==4, (app.exception, app.error)"
