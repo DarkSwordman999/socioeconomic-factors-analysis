@@ -34,6 +34,7 @@ jobs:
         run: |
           trap 'docker compose logs dashboard' ERR
           docker compose up -d --build --wait --wait-timeout 120
+          docker compose exec -T dashboard cat /tmp/dashboard.prom | grep -qx 'regions_probe_success 1'
           docker compose exec -T dashboard python -c "from streamlit.testing.v1 import AppTest; app=AppTest.from_file('app.py', default_timeout=90).run(); assert not app.exception and not app.error and len(app.tabs)==4, (app.exception, app.error)"
           python ops/probe.py
           python ops/probe.py --clients 8 --rounds 5 --metrics /tmp/dashboard.prom | tee -a "$GITHUB_STEP_SUMMARY"

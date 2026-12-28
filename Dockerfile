@@ -4,6 +4,7 @@ WORKDIR /app
 COPY requirements.lock .
 RUN python -m pip install --no-cache-dir -r requirements.lock && python -m pip check && useradd --create-home dashboard
 COPY app.py .
+COPY ops/probe.py ops/
 COPY regions/ regions/
 COPY data/processed/ data/processed/
 USER dashboard

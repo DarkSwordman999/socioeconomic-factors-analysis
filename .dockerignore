@@ -8,3 +8,5 @@
 !data/processed/*.csv
 data/raw/
 **/__pycache__/
+!ops/
+!ops/probe.py

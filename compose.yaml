@@ -5,6 +5,13 @@ services:
     ports:
       - "127.0.0.1:8501:8501"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "ops/probe.py", "--metrics", "/tmp/dashboard.prom"]
+      interval: 2m
+      start_interval: 5s
+      timeout: 45s
+      start_period: 60s
+      retries: 2
     init: true
     read_only: true
     tmpfs:
