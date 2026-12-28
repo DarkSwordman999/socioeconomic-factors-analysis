@@ -325,6 +325,7 @@ def robustness(panel: pd.DataFrame, leaders: list[str]) -> pd.DataFrame:
     caucasus = panel.loc[panel["district"] == "Северо-Кавказский", "region"].unique()
     lagged = panel.sort_values(["region", "year"]).copy()
     lagged[FACTORS] = lagged.groupby("region")[FACTORS].shift(1)
+    lagged.loc[lagged.groupby("region")["year"].diff() != 1, FACTORS] = np.nan
     variants = {
         "Базовая модель": panel,
         "2000–2011 гг.": panel[panel["year"] <= 2011],
@@ -380,6 +381,8 @@ def sigma_convergence(panel: pd.DataFrame, columns=("income", "income_real", "gd
 
 def beta_convergence(panel: pd.DataFrame, first: int, last: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Регрессия среднегодового темпа роста на исходный уровень: g = a + b·ln(y0)."""
+    if last <= first:
+        raise ValueError("Последний год должен быть позже первого")
     span = last - first
     wide = panel[panel["year"].isin([first, last])].pivot(index="region", columns="year")
     rows, points = [], []
@@ -388,7 +391,7 @@ def beta_convergence(panel: pd.DataFrame, first: int, last: int) -> tuple[pd.Dat
         x, growth = np.log(pair[first]), np.log(pair[last] / pair[first]) / span
         model = sm.OLS(growth, sm.add_constant(x)).fit(cov_type="HC3")
         b = model.params.iloc[1]
-        speed = -np.log(1 + b * span) / span
+        speed = -np.log1p(b * span) / span if 0 < 1 + b * span < 1 else np.nan
         rows.append({"indicator": col, "n": len(pair), "a": model.params.iloc[0], "b": b,
                      "se": model.bse.iloc[1], "p": model.pvalues.iloc[1], "r2": model.rsquared,
                      "speed_pct": speed * 100, "half_life": np.log(2) / speed})

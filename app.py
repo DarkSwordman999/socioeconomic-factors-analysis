@@ -1,12 +1,14 @@
 """Интерактивная панель: streamlit run app.py"""
 
+from io import BytesIO
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
 from regions.clusters import cluster_regions
-from regions.dataset import LAST_YEAR, PANEL_PATH, RUSSIA_PATH, build_panel, save_panel
+from regions.dataset import LAST_YEAR, PANEL_PATH, RUSSIA_PATH, validate_panel
 from regions.indicators import LABELS, UNITS
 
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
@@ -17,11 +19,11 @@ MONEY = {"income_real", "gdp_real", "invest_real"}
 st.set_page_config(page_title="Регионы России", layout="wide")
 
 
-@st.cache_data
-def load() -> tuple[pd.DataFrame, pd.DataFrame]:
-    if not PANEL_PATH.exists():
-        save_panel(*build_panel())
-    return pd.read_csv(PANEL_PATH), pd.read_csv(RUSSIA_PATH)
+@st.cache_data(max_entries=2)
+def load(regional: bytes, national: bytes) -> tuple[pd.DataFrame, pd.DataFrame]:
+    panel, country = pd.read_csv(BytesIO(regional)), pd.read_csv(BytesIO(national))
+    validate_panel(panel, country)
+    return panel, country
 
 
 @st.cache_data
@@ -33,7 +35,11 @@ def title(key: str) -> str:
     return f"{LABELS[key]}, {UNITS[key]}"
 
 
-panel, russia = load()
+try:
+    panel, russia = load(PANEL_PATH.read_bytes(), RUSSIA_PATH.read_bytes())
+except (OSError, ValueError, pd.errors.ParserError) as error:
+    st.error(f"Данные недоступны. Выполните python -m regions и обновите страницу. {error}")
+    st.stop()
 regions = sorted(panel["region"].unique())
 
 st.title("Социально-экономические показатели регионов России")
@@ -44,7 +50,7 @@ tab_region, tab_compare, tab_rating, tab_types = st.tabs(["Регион", "Св�
 
 with tab_region:
     left, right = st.columns([1, 3])
-    chosen = left.multiselect("Регионы", regions, default=["г. Москва", "Республика Тыва"], max_selections=6)
+    chosen = left.multiselect("Регионы", regions, default=[r for r in ("г. Москва", "Республика Тыва") if r in regions], max_selections=6)
     key = left.selectbox("Показатель", SHOWN, format_func=LABELS.get, key="region_key")
     median = panel.groupby("year")[key].median()
 
@@ -75,8 +81,13 @@ with tab_compare:
     fig.update_traces(marker=dict(size=10, line=dict(width=1, color="white")))
     fig.update_layout(height=520)
     st.plotly_chart(fig, width="stretch")
-    st.caption(f"Коэффициент корреляции Спирмена: {data[x].corr(data[y], method='spearman'):.2f} "
-               f"({len(data)} регионов)")
+    if x == y:
+        st.info("Для оценки связи выберите два разных показателя.")
+    elif min(data[x].nunique(), data[y].nunique()) < 2:
+        st.info("Недостаточно данных для оценки корреляции.")
+    else:
+        rho = data[x].corr(data[y], method="spearman")
+        st.caption(f"Корреляция Спирмена {rho:.2f} · {len(data)} регионов. Связь не доказывает причинность.")
 
 with tab_rating:
     c1, c2 = st.columns(2)

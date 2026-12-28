@@ -1,0 +1,10 @@
+*
+!requirements.lock
+!regions/
+!regions/*.py
+!app.py
+!data/
+!data/processed/
+!data/processed/*.csv
+data/raw/
+**/__pycache__/

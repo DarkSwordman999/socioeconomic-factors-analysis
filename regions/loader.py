@@ -66,6 +66,8 @@ def read_indicator(ind: Indicator, raw_dir: Path = RAW_DIR) -> pd.DataFrame:
     files = sorted(Path(raw_dir).glob(f"Раздел {ind.section} -*.xlsx"))
     if not files:
         raise FileNotFoundError(f"нет файла раздела {ind.section} в {raw_dir}")
+    if len(files) != 1:
+        raise ValueError(f"Несколько файлов раздела {ind.section}: {files}")
     table = pd.read_excel(files[0], sheet_name=ind.sheet, header=None)
 
     head = _header_row(table)

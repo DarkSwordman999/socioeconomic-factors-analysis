@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from regions.indicators import INDICATORS, MONEY
@@ -47,6 +48,7 @@ def build_panel(raw_dir: Path = RAW_DIR) -> tuple[pd.DataFrame, pd.DataFrame]:
 
     regions = regions.rename(columns={"name": "region"}).sort_values(["region", "year"]).reset_index(drop=True)
     russia = russia.drop(columns="name").sort_values("year").reset_index(drop=True)
+    validate_panel(regions, russia)
     return regions, russia
 
 
@@ -62,3 +64,41 @@ def load_panel() -> pd.DataFrame:
 
 def load_russia() -> pd.DataFrame:
     return pd.read_csv(RUSSIA_PATH)
+
+
+def validate_panel(panel: pd.DataFrame, country: pd.DataFrame) -> None:
+    """Контракт выпуска Росстата 2025. Допускаются пропуски отдельных наблюдений."""
+    years = set(range(FIRST_YEAR, LAST_YEAR + 1))
+    metrics = [ind.key for ind in INDICATORS] + ["price_index"] + [f"{k}_real" for k in MONEY]
+    for frame, keys in [(panel, ["region", "year"]), (country, ["year"])]:
+        missing = set(keys + metrics).difference(frame.columns)
+        if missing:
+            raise ValueError(f"Нет столбцов: {sorted(missing)}")
+        if frame[keys].isna().any().any() or frame.duplicated(keys).any():
+            raise ValueError(f"Пустой или повторный ключ: {keys}")
+        if set(frame.year) != years:
+            raise ValueError("Нарушен диапазон лет")
+        for key in metrics:
+            values = frame[key].dropna()
+            if values.empty or not pd.api.types.is_numeric_dtype(values) or not np.isfinite(values).all():
+                raise ValueError(f"Некорректные данные: {key}")
+            if key in MONEY + ["price_index", "basket", "poverty"] and (values <= 0).any():
+                raise ValueError(f"Неположительные значения: {key}")
+            if key in ("poverty", "urban", "elderly", "unemployment") and not values.between(0, 100).all():
+                raise ValueError(f"Процент за пределами шкалы: {key}")
+    if "district" not in panel or panel.district.isna().any() or panel.district.nunique() != 8:
+        raise ValueError("Нарушен состав округов")
+    if panel.region.nunique() != 82 or any(n != (80 if y < 2014 else 82)
+                                           for y, n in panel.groupby("year").size().items()):
+        raise ValueError("Нарушен состав регионов")
+    base = country.loc[country.year == BASE_YEAR, "basket"].item()
+    if pd.isna(base):
+        raise ValueError("Нет стоимости базовой корзины")
+    for frame in (panel, country):
+        index = frame.basket / base
+        for key, expected in [("price_index", index)] + [(f"{k}_real", frame[k] / index) for k in MONEY]:
+            # Оба денежных столбца округлены до 4 знаков. Ошибка исходной суммы
+            # при пересчёте в постоянные цены также делится на индекс.
+            tolerance = 0.000051 if key == "price_index" else 0.000051 * (1 + 1 / index)
+            if not frame[key].isna().equals(expected.isna()) or ((frame[key] - expected).abs() > tolerance).any():
+                raise ValueError(f"Ошибка пересчёта цен: {key}")

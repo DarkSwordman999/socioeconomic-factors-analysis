@@ -2,7 +2,7 @@
 
 ## Быстрый старт
 
-Нужен Python 3.10 или новее.
+Проверенная версия — Python 3.12.
 
 ```bash
 git clone https://github.com/DarkSwordman999/socioeconomic-factors-analysis.git
@@ -10,7 +10,7 @@ cd socioeconomic-factors-analysis
 
 python -m venv .venv
 .venv\Scripts\activate            # Linux/macOS: source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.lock
 
 python -m regions
 ```
@@ -43,7 +43,7 @@ streamlit run app.py
 | Рейтинг | все регионы по выбранному показателю и году |
 | Типология | кластеры на плоскости главных компонент и состав каждого кластера |
 
-Панель читает `data/processed/panel.csv`; если файла нет, она соберёт его сама.
+Панель только читает оба CSV из `data/processed`. При ошибке пересоберите их командой `python -m regions` вне работающего приложения.
 
 ## Тесты
 
@@ -130,3 +130,13 @@ table, points = analysis.beta_convergence(panel, 2000, 2023)
 | `Worksheet named '…' not found` | в `indicators.py` указан неверный лист; названия листов заканчиваются точкой (`"3.2."`), но не все |
 | `ModuleNotFoundError: No module named 'regions'` | команда запущена не из корня репозитория |
 | Кракозябры в консоли Windows | задайте `set PYTHONIOENCODING=utf-8` перед запуском |
+
+
+## Выпуск
+
+1. Создайте чистую рабочую копию. Установите зависимости из `requirements.lock`. Для планового обновления измените `requirements.txt` и выполните `uv pip compile --universal --python-version 3.12 requirements.txt -o requirements.lock`.
+2. Выполните `python -m pip check`, `python -m pytest -q` и `python -m regions`. Сверьте изменения в CSV и тексте отчёта. При смене источника обновите контракт выпуска в `regions/dataset.py`, включая ожидаемый состав регионов. Интерпретации в отчёте требуют ручной проверки.
+3. Соберите образ командой `docker build -t regions:local .`. Запустите `docker run --rm -p 127.0.0.1:8501:8501 regions:local`. Откройте http://127.0.0.1:8501 и проверьте все вкладки. Адрес `/_stcore/health` проверяет доступность сервера. Отображение данных проверяют тесты AppTest.
+4. Для внешнего доступа настройте HTTPS и поддержку WebSocket на обратном прокси. Выпускайте данные и код в одном образе. При ошибке верните предыдущий проверенный образ. Не пересчитывайте файлы в работающем экземпляре.
+
+Проверки GitHub Actions определены в `.github/workflows/verify.yml`. Они пересобирают результаты в одноразовой копии и сверяют CSV с опубликованными. Различия в рендеринге шрифтов между ОС допустимы.
