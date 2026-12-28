@@ -153,4 +153,6 @@ dataset.build_panel                     объединение показате�
 
 ## Многомерный анализ регионов
 
-[Методика и команды запуска](MULTIVARIATE.md) · [Отчёт, 10 таблиц и два графика](../results/multivariate/README.md)
+[Методика и команды запуска](MULTIVARIATE.md) · [Отчёт, 22 таблицы и три графика](../results/multivariate/README.md)
+
+Функция `regions.multivariate.analyse` формирует срез и вызывает `regions.validation.diagnostics`. Базисы канонического анализа строятся в `gram_schmidt`. Все таблицы вычисляет один и тот же код для отчёта и интерфейса. Модуль `regions.multivariate_report` публикует Markdown, PNG и CSV. Модуль `regions.explorer` загружается интерфейсом и запускает повторные расчёты только по выбору пользователя. Статические файлы результатов для работы контейнера не требуются.

@@ -11,6 +11,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from statsmodels.multivariate.manova import MANOVA
 
+from regions.validation import diagnostics, gram_schmidt
 from regions.dataset import LAST_YEAR
 from regions.indicators import FACTORS, TARGETS
 
@@ -69,7 +70,7 @@ def canonical(z, permutations=1999):
     x, y = z[FACTORS].to_numpy(), z[TARGETS].to_numpy()
     if any(np.linalg.matrix_rank(a) < a.shape[1] for a in (x, y)):
         raise ValueError("Линейная зависимость внутри блока")
-    qx, qy = np.linalg.qr(x)[0], np.linalg.qr(y)[0]
+    qx, qy = gram_schmidt(x)[0], gram_schmidt(y)[0]
     u, roots, vt = np.linalg.svd(qx.T @ qy)
     a, b = qx @ u, qy @ vt.T
     sign = np.where(x[:, 2] @ a < 0, -1, 1)
@@ -116,4 +117,5 @@ def analyse(panel):
     metrics = {"balanced": balanced, "permutation_p": p, "distance_error": error,
                **{f"rho{i+1}": r for i, r in enumerate(roots)}}
     tables["metrics"] = pd.DataFrame([metrics])
+    diagnostics(data, groups, z, tables, roots)
     return tables

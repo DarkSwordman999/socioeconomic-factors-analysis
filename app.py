@@ -7,6 +7,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from regions.explorer import MODES, explore
 from regions.clusters import cluster_regions
 from regions.dataset import LAST_YEAR, PANEL_PATH, RUSSIA_PATH, validate_panel
 from regions.indicators import LABELS, UNITS
@@ -149,8 +150,10 @@ with tab_rating:
     st.plotly_chart(fig, width="stretch")
 
 with tab_types:
-    mode = st.radio("Представление", ["Кластеры", "Сходство регионов"], horizontal=True, key="map_mode")
-    if mode == "Сходство регионов":
+    mode = st.radio("Представление", ["Кластеры", "Сходство регионов", *MODES], horizontal=True, key="map_mode")
+    if mode in MODES:
+        explore(mode, panel, download)
+    elif mode == "Сходство регионов":
         points, error = similarity(panel)
         focus = st.selectbox("Регион для сравнения", points.region.tolist(), key="focus")
         row = points.loc[points.region == focus].iloc[0]

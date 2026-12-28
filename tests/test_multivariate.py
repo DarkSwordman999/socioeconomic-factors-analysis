@@ -68,7 +68,7 @@ def test_distances_and_publication(result):
     folder = ROOT / "results" / "multivariate"
     for name in result:
         assert len(pd.read_csv(folder / f"{name}.csv")) == len(result[name])
-    for name in ["README.md", "map.png", "loadings.png"]:
+    for name in ["README.md", "map.png", "loadings.png", "validation.png"]:
         assert (folder / name).stat().st_size > 1000
 
 
@@ -79,3 +79,55 @@ def test_interactive_map():
     assert not app.exception and not app.error
     assert any("Приморский край" in text.value for text in app.markdown)
     assert len(app.get("plotly_chart")) == 4
+
+
+def test_reorthogonalization():
+    from regions.validation import gram_schmidt
+
+    x = np.array([[1., 1., 1.], [1e-8, 0., 0.], [0., 1e-8, 0.], [0., 0., 1e-8]])
+    q, r = gram_schmidt(x)
+    assert np.allclose(q.T @ q, np.eye(3), atol=1e-14)
+    assert np.allclose(q @ r, x, atol=1e-14)
+    assert np.allclose(r, np.triu(r))
+    with pytest.raises(ValueError):
+        gram_schmidt(np.ones((5, 2)))
+
+
+def test_rotations_and_diagnostics(result):
+    d = result["diagnostics"].iloc[0]
+    assert d.kmo == pytest.approx(.69754, abs=1e-5)
+    assert d.df == 45 and d.bartlett_p < .001
+    assert result["parallel"].keep.sum() == 3
+    assert result["parallel_loadings"].shape == (10, 3)
+    assert d.qr_difference < 1e-12
+    a = result["loadings"][["F1", "F2"]].to_numpy()
+    rotated = result["varimax"].to_numpy()
+    assert np.allclose(a @ a.T, rotated @ rotated.T)
+    assert np.allclose(result["scores"].to_numpy() @ a.T, result["rotated_scores"].to_numpy() @ rotated.T)
+    assert len(result["shepard"]) == 3321 and .94 < d.spearman < .96
+
+
+def test_comparisons(result):
+    pairs = result["contrasts"]
+    assert len(pairs) == 84 and not pairs.duplicated(["left", "right", "target"]).any()
+    assert (pairs.holm >= pairs.p).all() and (pairs.holm < .05).sum() == 14
+    assert result["normality"]["kurtosis"].dropna().map(np.isscalar).all()
+    assert pd.isna(result["normality"].loc["Уральский", "skew"])
+    pred = result["cv_predictions"]
+    for name in ["LDA", "QDA"]:
+        assert (pred[name] == pred.district).sum() == result["cv"].loc[name, "correct"]
+    assert result["cv"].correct.tolist() == [40, 38]
+
+
+def test_explorer():
+    from regions.explorer import MODES
+
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+    for mode, control, value in zip(MODES, ["factor_choice", "classifier", "canonical_pair", "response",
+                                            "shepard_region"],
+                                    ["Параллельный анализ", "QDA", "C3", "housing", "Пермский край"], strict=True):
+        app.radio(key="map_mode").set_value(mode).run()
+        assert not app.exception and not app.error
+        app.selectbox(key=control).select(value).run()
+        assert not app.exception and len(app.get("plotly_chart")) == 4
+    assert any("Показано пар — 81." in item.value for item in app.caption)

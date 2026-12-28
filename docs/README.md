@@ -28,4 +28,4 @@
 
 ## Многомерный анализ регионов
 
-[Методика и команды запуска](MULTIVARIATE.md) · [Отчёт, 10 таблиц и два графика](../results/multivariate/README.md)
+[Методика и команды запуска](MULTIVARIATE.md) · [Отчёт, 22 таблицы и три графика](../results/multivariate/README.md)
