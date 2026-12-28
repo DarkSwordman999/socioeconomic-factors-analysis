@@ -31,6 +31,15 @@ def clusters(panel: pd.DataFrame) -> pd.DataFrame:
     return cluster_regions(panel, LAST_YEAR)[0]
 
 
+@st.cache_data(max_entries=2)
+def similarity(panel):
+    from regions.multivariate import sample, scaling
+
+    data, districts = sample(panel)
+    points, error = scaling((data - data.mean()) / data.std())
+    return points.assign(district=districts).reset_index(), error
+
+
 def title(key: str) -> str:
     return f"{LABELS[key]}, {UNITS[key]}"
 
@@ -140,16 +149,37 @@ with tab_rating:
     st.plotly_chart(fig, width="stretch")
 
 with tab_types:
-    st.caption("Близкие точки соответствуют похожим профилям по первым двум главным компонентам. "
-               "Номер кластера не является оценкой качества жизни.")
-    groups = clusters(panel)
-    groups["Кластер"] = "Кластер " + groups["cluster"].astype(str)
-    fig = px.scatter(groups, x="pc1", y="pc2", color="Кластер", hover_name="region",
-                     color_discrete_sequence=SERIES,
-                     labels={"pc1": "Первая главная компонента", "pc2": "Вторая главная компонента"})
-    fig.update_traces(marker=dict(size=10, line=dict(width=1, color="white")))
-    fig.update_layout(height=520, title=f"Три типа регионов по профилю {LAST_YEAR} г.")
-    st.plotly_chart(fig, width="stretch")
-    for cluster, group in groups.groupby("cluster"):
-        with st.expander(f"Кластер {cluster} — {len(group)} регионов"):
-            st.write(", ".join(group["region"]))
+    mode = st.radio("Представление", ["Кластеры", "Сходство регионов"], horizontal=True, key="map_mode")
+    if mode == "Сходство регионов":
+        points, error = similarity(panel)
+        focus = st.selectbox("Регион для сравнения", points.region.tolist(), key="focus")
+        row = points.loc[points.region == focus].iloc[0]
+        st.write(f"Ближайший регион по десяти показателям — **{row.nearest}**. "
+                 f"Расстояние в стандартизированных координатах — {row.distance:.2f}.")
+        fig = px.scatter(points, x="x", y="y", color="district", hover_name="region",
+                         color_discrete_sequence=SERIES, labels={"district": "Округ", "x": "Ось 1", "y": "Ось 2"})
+        fig.update_traces(marker_size=10)
+        pair = points[points.region.isin([focus, row.nearest])]
+        fig.add_scatter(x=pair.x, y=pair.y, mode="lines+markers", name="Выбранная пара",
+                        marker={"size": 17, "symbol": "circle-open", "color": "#db553a"},
+                        line={"dash": "dot", "color": "#db553a"}, hoverinfo="skip")
+        fig.update_yaxes(scaleanchor="x", scaleratio=1)
+        fig.update_layout(height=600, title=f"Многомерное шкалирование · {LAST_YEAR}")
+        st.plotly_chart(fig, width="stretch")
+        st.caption(f"Относительная ошибка расстояний на плоскости — {error:.1%}. "
+                   "Сосед определяется до проекции. Близость означает сходство показателей, не географию.")
+        download(points.rename(columns={"nearest": "Ближайший регион", "distance": "Расстояние"}), "mds")
+    else:
+        st.caption("Близкие точки соответствуют похожим профилям по первым двум главным компонентам. "
+                   "Номер кластера не является оценкой качества жизни.")
+        groups = clusters(panel)
+        groups["Кластер"] = "Кластер " + groups["cluster"].astype(str)
+        fig = px.scatter(groups, x="pc1", y="pc2", color="Кластер", hover_name="region",
+                         color_discrete_sequence=SERIES,
+                         labels={"pc1": "Первая главная компонента", "pc2": "Вторая главная компонента"})
+        fig.update_traces(marker=dict(size=10, line=dict(width=1, color="white")))
+        fig.update_layout(height=520, title=f"Три типа регионов по профилю {LAST_YEAR} г.")
+        st.plotly_chart(fig, width="stretch")
+        for cluster, group in groups.groupby("cluster"):
+            with st.expander(f"Кластер {cluster} — {len(group)} регионов"):
+                st.write(", ".join(group["region"]))

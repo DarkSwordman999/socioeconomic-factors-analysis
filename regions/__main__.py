@@ -9,6 +9,7 @@ from regions.dataset import FIRST_YEAR, LAST_YEAR, PANEL_PATH, build_panel, save
 from regions.indicators import TARGETS
 from regions.models import effect_of_10pct, fit_spec, region_influence, run_models, vif_table
 from regions.plots import plot_all
+from regions.multivariate_report import publish
 from regions.report import DESCRIBED, build_report
 
 TABLES_DIR = Path(__file__).resolve().parent.parent / "results" / "tables"
@@ -77,6 +78,7 @@ def main() -> None:
 
     print("6/6 Отчёт …")
     report = build_report(results)
+    publish(panel)
     print(f"    {report.relative_to(report.parent.parent)}")
 
 

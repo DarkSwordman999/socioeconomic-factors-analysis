@@ -29,7 +29,7 @@ jobs:
           git diff --exit-code -- data/processed results/tables/region_influence.csv
           test -s results/REPORT.md
           test "$(find results/figures -name '*.png' -size +0c | wc -l)" -eq 15
-          python -m pytest -q tests/test_release.py tests/test_research.py
+          python -m pytest -q tests/test_release.py tests/test_research.py tests/test_multivariate.py
       - name: Check dashboard container
         shell: bash
         run: |
